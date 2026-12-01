@@ -1,0 +1,144 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum UserRole {
+  CLIENT
+  ADMIN
+}
+
+enum CollectionStatus {
+  COLLECTING
+  AWAITING_PAYMENT
+  PURCHASED
+  IN_TRANSIT
+  ARRIVED
+  READY_PICKUP
+  DELIVERED
+  CANCELLED
+  EXPIRED
+}
+
+enum ThresholdBasis {
+  BASE
+  FINAL
+}
+
+enum ItemPaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  REJECTED
+}
+
+enum ItemStatus {
+  ACTIVE
+  ISSUED
+  WRITTEN_OFF
+}
+
+enum PaymentStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+model User {
+  id                String    @id @default(cuid())
+  telegramId        BigInt    @unique
+  username          String?
+  firstName         String?
+  lastName          String?
+  role              UserRole  @default(CLIENT)
+  locationId        String?
+  location          Location? @relation(fields: [locationId], references: [id])
+  regionConfirmedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  items             Item[]
+  payments          Payment[]
+  collectionsOwned  Collection[] @relation("CollectionOrganizer")
+  reviewedPayments  Payment[]    @relation("PaymentReviewer")
+}
+
+model Location {
+  id             String   @id @default(cuid())
+  name           String
+  isServiceArea  Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  users          User[]
+}
+
+model Collection {
+  id              String            @id @default(cuid())
+  number          Int               @unique
+  status          CollectionStatus  @default(COLLECTING)
+  thresholdAmount Float             @default(400)
+  thresholdBasis  ThresholdBasis    @default(BASE)
+  commissionRate  Float             @default(0.10)
+  currentAmount   Float             @default(0)
+  organizerId     String
+  organizer       User              @relation("CollectionOrganizer", fields: [organizerId], references: [id])
+  pickupLocation  String?
+  pickupDatetime  DateTime?
+  pickupDeadline  DateTime?
+  createdAt       DateTime          @default(now())
+  closedAt        DateTime?
+  updatedAt       DateTime          @updatedAt
+
+  items           Item[]
+}
+
+model Item {
+  id             String            @id @default(cuid())
+  collectionId   String
+  collection     Collection        @relation(fields: [collectionId], references: [id])
+  userId         String
+  user           User              @relation(fields: [userId], references: [id])
+  itemCode       String            @unique
+  temuUrl        String
+  title          String?
+  sizeColor      String?
+  price          Float
+  quantity       Int               @default(1)
+  baseTotal      Float
+  commission     Float
+  finalTotal     Float
+  paymentStatus  ItemPaymentStatus @default(UNPAID)
+  paidAt         DateTime?
+  pickupCode     String?           @unique
+  status         ItemStatus        @default(ACTIVE)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  payments       Payment[]
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  itemId      String
+  item        Item          @relation(fields: [itemId], references: [id])
+  userId      String
+  user        User          @relation(fields: [userId], references: [id])
+  amount      Float
+  proofUrl    String?
+  note        String?
+  status      PaymentStatus @default(PENDING)
+  reviewedBy  String?
+  reviewer    User?         @relation("PaymentReviewer", fields: [reviewedBy], references: [id])
+  reviewedAt  DateTime?
+  createdAt   DateTime      @default(now())
+}
+
+model Setting {
+  key   String @id
+  value String
+}
